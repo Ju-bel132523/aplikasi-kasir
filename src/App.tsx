@@ -81,12 +81,25 @@ export function App() {
     );
   }
 
-  async function handleCheckoutWithSync() {
-    const receipt = checkout();
-    if (!receipt) return;
+  async function handleCheckoutWithSync(): Promise<{ ok: boolean; message: string }> {
+    const result = checkout();
+    if (!result.ok) {
+      return result;
+    }
 
     try {
-      await submitCheckout(receipt);
+      await submitCheckout({
+        items: cart,
+        subtotal,
+        discountType,
+        discountValue,
+        discountAmount,
+        totalAmount,
+        paymentMethod,
+        cashReceived,
+        changeAmount,
+      });
+
       const updatedProducts = await fetchProducts();
       if (updatedProducts.length > 0) {
         setProducts(updatedProducts);
@@ -94,6 +107,8 @@ export function App() {
     } catch (err) {
       console.error(err);
     }
+
+    return result;
   }
 
   return (
