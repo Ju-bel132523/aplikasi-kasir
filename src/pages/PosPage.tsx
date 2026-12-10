@@ -28,7 +28,7 @@ interface PosPageProps {
   onUpdateQty: (productId: string, nextQty: number) => void;
   onRemoveItem: (productId: string) => void;
   onClearCart: () => void;
-  onCheckout: () => { ok: boolean; message: string };
+  onCheckout: () => Promise<{ ok: boolean; message: string }>;
 }
 
 export function PosPage({
