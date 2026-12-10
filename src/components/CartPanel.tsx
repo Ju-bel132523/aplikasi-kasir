@@ -51,7 +51,7 @@ export function CartPanel({
 
   const isCashShort = paymentMethod === 'Tunai' && cashReceived < totalAmount;
 
-  function handleProcessPayment() {
+ async function handleProcessPayment() {
     const result = onCheckout();
     if (!result.ok) {
       setFeedback({ type: 'error', text: result.message });
