@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ReceiptModal } from './components/ReceiptModal';
 import { usePosState } from './hooks/usePosState';
 import { PosPage } from './pages/PosPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { TransactionsPage } from './pages/TransactionsPage';
+import { createProduct, fetchProducts, submitCheckout } from './services/posApi';
 import { Product } from './types/product';
 
 type ActiveTab = 'kasir' | 'produk' | 'riwayat';
@@ -37,12 +38,37 @@ export function App() {
     checkout,
   } = usePosState();
 
-  function handleAddProduct(newProduct: Omit<Product, 'id'>) {
+  useEffect(() => {
+    let active = true;
+
+    fetchProducts()
+      .then((remoteProducts) => {
+        if (active && remoteProducts.length > 0) {
+          setProducts(remoteProducts);
+        }
+      })
+      .catch((err) => {
+        console.error(err);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [setProducts]);
+
+  async function handleAddProduct(newProduct: Omit<Product, 'id'>) {
     const created: Product = {
       ...newProduct,
       id: `prd-${Date.now()}`,
     };
+
     setProducts((prev) => [created, ...prev]);
+
+    try {
+      await createProduct(created);
+    } catch (err) {
+      console.error(err);
+    }
   }
 
   function handleAdjustStock(productId: string, delta: number) {
@@ -53,6 +79,21 @@ export function App() {
           : prod
       )
     );
+  }
+
+  async function handleCheckoutWithSync() {
+    const receipt = checkout();
+    if (!receipt) return;
+
+    try {
+      await submitCheckout(receipt);
+      const updatedProducts = await fetchProducts();
+      if (updatedProducts.length > 0) {
+        setProducts(updatedProducts);
+      }
+    } catch (err) {
+      console.error(err);
+    }
   }
 
   return (
@@ -127,7 +168,7 @@ export function App() {
             onUpdateQty={updateItemQty}
             onRemoveItem={removeFromCart}
             onClearCart={clearCart}
-            onCheckout={checkout}
+            onCheckout={handleCheckoutWithSync}
           />
         )}
 
