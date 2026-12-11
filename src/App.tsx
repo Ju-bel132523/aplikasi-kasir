@@ -19,7 +19,7 @@ import {
   submitCheckout,
   updateProduct,
 } from './services/posApi';
-import { Product } from './types/product';
+import { Product, ProductEdit } from './types/product';
 import { DEFAULT_SETTINGS, StoreSettings } from './types/settings';
 
 type ActiveTab = 'kasir' | 'produk' | 'riwayat' | 'pengaturan';
@@ -184,6 +184,20 @@ export function App() {
     }
   }
 
+  async function handleEditProduct(
+    productId: string,
+    changes: ProductEdit
+  ): Promise<boolean> {
+    try {
+      await updateProduct(productId, changes);
+      await loadAll();
+      return true;
+    } catch (err) {
+      handleError(err);
+      return false;
+    }
+  }
+
   async function handleDeleteProduct(productId: string) {
     try {
       await deleteProduct(productId);
@@ -339,6 +353,7 @@ export function App() {
             products={products}
             onAddProduct={handleAddProduct}
             onAdjustStock={handleAdjustStock}
+            onEditProduct={handleEditProduct}
             onDeleteProduct={handleDeleteProduct}
           />
         )}
