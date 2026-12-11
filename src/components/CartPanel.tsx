@@ -49,15 +49,23 @@ export function CartPanel({
     text: string;
   } | null>(null);
 
+  const [processing, setProcessing] = useState(false);
+
   const isCashShort = paymentMethod === 'Tunai' && cashReceived < totalAmount;
 
- async function handleProcessPayment() {
-    const result = await onCheckout();
-    if (!result.ok) {
-      setFeedback({ type: 'error', text: result.message });
-      return;
+  async function handleProcessPayment() {
+    if (processing) return;
+    setProcessing(true);
+    try {
+      const result = await onCheckout();
+      if (!result.ok) {
+        setFeedback({ type: 'error', text: result.message });
+        return;
+      }
+      setFeedback({ type: 'success', text: result.message });
+    } finally {
+      setProcessing(false);
     }
-    setFeedback({ type: 'success', text: result.message });
   }
 
   return (
@@ -274,11 +282,11 @@ export function CartPanel({
 
       <button
         type="button"
-        disabled={cart.length === 0 || isCashShort}
+        disabled={cart.length === 0 || isCashShort || processing}
         onClick={handleProcessPayment}
         className="w-full rounded-xl bg-teal-700 py-3.5 text-sm font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
       >
-        Proses Pembayaran
+        {processing ? 'Memproses...' : 'Proses Pembayaran'}
       </button>
     </div>
   );
