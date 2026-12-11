@@ -14,12 +14,73 @@ async function readError(res: Response, fallback: string): Promise<string> {
   return `${fallback} (kode ${res.status})`;
 }
 
-async function request(path: string, init?: RequestInit): Promise<Response> {
+const TOKEN_KEY = 'kasirku-token';
+let memoryToken: string | null = null;
+
+function getToken(): string | null {
+  if (memoryToken) return memoryToken;
   try {
-    return await fetch(`${API_BASE}${path}`, { cache: 'no-store', ...init });
+    return window.localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setToken(token: string | null) {
+  memoryToken = token;
+  try {
+    if (token) window.localStorage.setItem(TOKEN_KEY, token);
+    else window.localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // localStorage bisa diblokir di beberapa WebView; token tetap di memori
+  }
+}
+
+// Dilempar saat sesi login habis atau token ditolak server.
+export class AuthError extends Error {
+  constructor(message = 'Sesi berakhir, silakan masukkan PIN lagi.') {
+    super(message);
+    this.name = 'AuthError';
+    Object.setPrototypeOf(this, AuthError.prototype);
+  }
+}
+
+export function hasSession(): boolean {
+  return getToken() !== null;
+}
+
+export function logout() {
+  setToken(null);
+}
+
+export async function login(pin: string): Promise<void> {
+  const res = await request('/api/login', jsonInit('POST', { pin }), true);
+  if (!res.ok) throw new Error(await readError(res, 'Gagal masuk'));
+  const data = await res.json();
+  setToken(String(data.token));
+}
+
+async function request(
+  path: string,
+  init?: RequestInit,
+  skipAuthCheck = false
+): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  const token = getToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { cache: 'no-store', ...init, headers });
   } catch {
     throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet.');
   }
+
+  if (res.status === 401 && !skipAuthCheck) {
+    setToken(null);
+    throw new AuthError();
+  }
+  return res;
 }
 
 function jsonInit(method: string, body: unknown): RequestInit {
