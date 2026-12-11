@@ -1,5 +1,6 @@
 import { TransactionRecord } from '../types/pos';
 import { Product } from '../types/product';
+import { DEFAULT_SETTINGS, StoreSettings } from '../types/settings';
 
 // Ganti URL ini kalau nama Worker backend kamu berbeda.
 const API_BASE = 'https://kasir-api-v2.widyaradigitalsolusindo.workers.dev';
@@ -166,4 +167,18 @@ export async function fetchTransactions(): Promise<TransactionRecord[]> {
   if (!res.ok) throw new Error(await readError(res, 'Gagal memuat riwayat'));
   const data = await res.json();
   return (data.transactions ?? []) as TransactionRecord[];
+}
+
+export async function fetchSettings(): Promise<StoreSettings> {
+  const res = await request('/api/settings');
+  if (!res.ok) throw new Error(await readError(res, 'Gagal memuat pengaturan toko'));
+  const data = await res.json();
+  return { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) };
+}
+
+export async function saveSettings(settings: StoreSettings): Promise<StoreSettings> {
+  const res = await request('/api/settings', jsonInit('POST', settings));
+  if (!res.ok) throw new Error(await readError(res, 'Gagal menyimpan pengaturan toko'));
+  const data = await res.json();
+  return { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) };
 }
