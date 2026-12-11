@@ -16,12 +16,42 @@ import { Product } from './types/product';
 
 type ActiveTab = 'kasir' | 'produk' | 'riwayat';
 
+const TABS: ActiveTab[] = ['kasir', 'produk', 'riwayat'];
+const TAB_STORAGE_KEY = 'kasirku-active-tab';
+
+function isTab(value: string): value is ActiveTab {
+  return (TABS as string[]).includes(value);
+}
+
+// Tab terakhir diingat lewat URL (#riwayat) dan localStorage, supaya refresh tidak balik ke Kasir.
+function readInitialTab(): ActiveTab {
+  const fromHash = window.location.hash.replace('#', '');
+  if (isTab(fromHash)) return fromHash;
+  try {
+    const saved = window.localStorage.getItem(TAB_STORAGE_KEY) ?? '';
+    if (isTab(saved)) return saved;
+  } catch {
+    // localStorage bisa diblokir di beberapa WebView
+  }
+  return 'kasir';
+}
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Terjadi kesalahan tak terduga.';
 }
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('kasir');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(readInitialTab);
+
+  function setActiveTab(tab: ActiveTab) {
+    setActiveTabState(tab);
+    try {
+      window.history.replaceState(null, '', `#${tab}`);
+      window.localStorage.setItem(TAB_STORAGE_KEY, tab);
+    } catch {
+      // abaikan kalau penyimpanan tidak tersedia
+    }
+  }
 
   const {
     products,
