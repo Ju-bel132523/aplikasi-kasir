@@ -15,3 +15,12 @@ export interface Product {
   stock: number;
   isActive: boolean;
 }
+
+export interface ProductEdit {
+  name: string;
+  sku: string;
+  category: string;
+  costPrice: number;
+  sellPrice: number;
+  stock: number;
+}
