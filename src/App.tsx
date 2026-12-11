@@ -4,23 +4,27 @@ import { ReceiptModal } from './components/ReceiptModal';
 import { usePosState } from './hooks/usePosState';
 import { PosPage } from './pages/PosPage';
 import { ProductsPage } from './pages/ProductsPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { TransactionsPage } from './pages/TransactionsPage';
 import {
   AuthError,
   createProduct,
   deleteProduct,
   fetchProducts,
+  fetchSettings,
   fetchTransactions,
   hasSession,
   logout,
+  saveSettings,
   submitCheckout,
   updateProduct,
 } from './services/posApi';
 import { Product } from './types/product';
+import { DEFAULT_SETTINGS, StoreSettings } from './types/settings';
 
-type ActiveTab = 'kasir' | 'produk' | 'riwayat';
+type ActiveTab = 'kasir' | 'produk' | 'riwayat' | 'pengaturan';
 
-const TABS: ActiveTab[] = ['kasir', 'produk', 'riwayat'];
+const TABS: ActiveTab[] = ['kasir', 'produk', 'riwayat', 'pengaturan'];
 const TAB_STORAGE_KEY = 'kasirku-active-tab';
 
 function isTab(value: string): value is ActiveTab {
@@ -87,15 +91,22 @@ export function App() {
   const [authed, setAuthed] = useState(hasSession);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
 
   const loadAll = useCallback(async () => {
     try {
-      const [remoteProducts, remoteTransactions] = await Promise.all([
+      const [remoteProducts, remoteTransactions, remoteSettings] = await Promise.all([
         fetchProducts(),
         fetchTransactions(),
+        // Pengaturan toko tidak boleh menggagalkan pemuatan data utama
+        fetchSettings().catch((err) => {
+          if (err instanceof AuthError) throw err;
+          return null;
+        }),
       ]);
       setProducts(remoteProducts);
       setTransactions(remoteTransactions);
+      if (remoteSettings) setSettings(remoteSettings);
       setSyncMessage(null);
     } catch (err) {
       if (err instanceof AuthError) {
@@ -120,10 +131,22 @@ export function App() {
     setSyncMessage(errorText(err));
   }
 
+  async function handleSaveSettings(next: StoreSettings): Promise<string | null> {
+    try {
+      const saved = await saveSettings(next);
+      setSettings(saved);
+      return null;
+    } catch (err) {
+      if (err instanceof AuthError) setAuthed(false);
+      return errorText(err);
+    }
+  }
+
   function handleLock() {
     logout();
     setProducts([]);
     setTransactions([]);
+    setSettings(DEFAULT_SETTINGS);
     setSyncMessage(null);
     setAuthed(false);
   }
@@ -326,9 +349,24 @@ export function App() {
             onSelectTransaction={setLastReceipt}
           />
         )}
+
+        {activeTab === 'pengaturan' && (
+          <SettingsPage
+            settings={settings}
+            onSave={handleSaveSettings}
+            onBack={() => setActiveTab('kasir')}
+          />
+        )}
       </main>
 
-      <footer className="mx-auto max-w-6xl px-4 pb-8 pt-2 text-center">
+      <footer className="mx-auto flex max-w-6xl justify-center gap-2 px-4 pb-8 pt-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('pengaturan')}
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-600"
+        >
+          Pengaturan toko
+        </button>
         <button
           type="button"
           onClick={handleLock}
@@ -340,6 +378,7 @@ export function App() {
 
       <ReceiptModal
         transaction={lastReceipt}
+        settings={settings}
         onClose={() => setLastReceipt(null)}
       />
     </div>
