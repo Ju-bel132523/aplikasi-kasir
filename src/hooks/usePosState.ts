@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { DUMMY_PRODUCTS } from '../data/dummyProducts';
 import {
   CartItem,
   DiscountType,
@@ -15,7 +14,7 @@ import {
 } from '../utils/posCalculations';
 
 export function usePosState() {
-  const [products, setProducts] = useState<Product[]>(DUMMY_PRODUCTS);
+  const [products, setProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountType, setDiscountType] = useState<DiscountType>('nominal');
   const [discountValue, setDiscountValue] = useState<number>(0);
@@ -93,44 +92,13 @@ export function usePosState() {
     setCashReceived(0);
   }
 
-  function checkout(): { ok: boolean; message: string } {
-    if (cart.length === 0) {
-      return { ok: false, message: 'Keranjang masih kosong.' };
-    }
-
+  // Mengembalikan pesan error, atau null kalau transaksi boleh diproses.
+  function validateCheckout(): string | null {
+    if (cart.length === 0) return 'Keranjang masih kosong.';
     if (paymentMethod === 'Tunai' && cashReceived < totalAmount) {
-      return { ok: false, message: 'Uang diterima kurang dari total bayar.' };
+      return 'Uang diterima kurang dari total bayar.';
     }
-
-    setProducts((prevProducts) =>
-      prevProducts.map((prod) => {
-        const boughtItem = cart.find((item) => item.productId === prod.id);
-        if (!boughtItem) return prod;
-        return {
-          ...prod,
-          stock: Math.max(0, prod.stock - boughtItem.qty),
-        };
-      })
-    );
-
-    const newTransaction: TransactionRecord = {
-      id: `trx-${Date.now()}`,
-      invoiceNumber: `INV-${String(transactions.length + 1).padStart(4, '0')}`,
-      createdAt: new Date().toISOString(),
-      items: cart,
-      subtotal,
-      discountAmount,
-      totalAmount,
-      paymentMethod,
-      cashReceived: paymentMethod === 'Tunai' ? cashReceived : totalAmount,
-      changeAmount,
-    };
-
-    setTransactions((prev) => [newTransaction, ...prev]);
-    setLastReceipt(newTransaction);
-    clearCart();
-
-    return { ok: true, message: 'Transaksi berhasil diproses.' };
+    return null;
   }
 
   return {
@@ -150,12 +118,13 @@ export function usePosState() {
     totalAmount,
     changeAmount,
     transactions,
+    setTransactions,
     lastReceipt,
     setLastReceipt,
     addToCart,
     updateItemQty,
     removeFromCart,
     clearCart,
-    checkout,
+    validateCheckout,
   };
 }
