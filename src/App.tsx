@@ -4,6 +4,7 @@ import { ReceiptModal } from './components/ReceiptModal';
 import { usePosState } from './hooks/usePosState';
 import { PosPage } from './pages/PosPage';
 import { ProductsPage } from './pages/ProductsPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TransactionsPage } from './pages/TransactionsPage';
 import {
@@ -22,9 +23,9 @@ import {
 import { Product, ProductEdit } from './types/product';
 import { DEFAULT_SETTINGS, StoreSettings } from './types/settings';
 
-type ActiveTab = 'kasir' | 'produk' | 'riwayat' | 'pengaturan';
+type ActiveTab = 'kasir' | 'produk' | 'riwayat' | 'laporan' | 'pengaturan';
 
-const TABS: ActiveTab[] = ['kasir', 'produk', 'riwayat', 'pengaturan'];
+const TABS: ActiveTab[] = ['kasir', 'produk', 'riwayat', 'laporan', 'pengaturan'];
 const TAB_STORAGE_KEY = 'kasirku-active-tab';
 
 function isTab(value: string): value is ActiveTab {
@@ -365,6 +366,14 @@ export function App() {
           />
         )}
 
+        {activeTab === 'laporan' && (
+          <ReportsPage
+            transactions={transactions}
+            onSelectTransaction={setLastReceipt}
+            onBack={() => setActiveTab('kasir')}
+          />
+        )}
+
         {activeTab === 'pengaturan' && (
           <SettingsPage
             settings={settings}
@@ -374,7 +383,14 @@ export function App() {
         )}
       </main>
 
-      <footer className="mx-auto flex max-w-6xl justify-center gap-2 px-4 pb-8 pt-2">
+      <footer className="mx-auto flex max-w-6xl flex-wrap justify-center gap-2 px-4 pb-8 pt-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('laporan')}
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-600"
+        >
+          Laporan harian
+        </button>
         <button
           type="button"
           onClick={() => setActiveTab('pengaturan')}
