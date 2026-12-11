@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
+import { LoginScreen } from './components/LoginScreen';
 import { ReceiptModal } from './components/ReceiptModal';
 import { usePosState } from './hooks/usePosState';
 import { PosPage } from './pages/PosPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { TransactionsPage } from './pages/TransactionsPage';
 import {
+  AuthError,
   createProduct,
   deleteProduct,
   fetchProducts,
   fetchTransactions,
+  hasSession,
+  logout,
   submitCheckout,
   updateProduct,
 } from './services/posApi';
@@ -80,6 +84,7 @@ export function App() {
     validateCheckout,
   } = usePosState();
 
+  const [authed, setAuthed] = useState(hasSession);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -93,15 +98,35 @@ export function App() {
       setTransactions(remoteTransactions);
       setSyncMessage(null);
     } catch (err) {
-      setSyncMessage(errorText(err));
+      if (err instanceof AuthError) {
+        setAuthed(false);
+      } else {
+        setSyncMessage(errorText(err));
+      }
     } finally {
       setLoading(false);
     }
   }, [setProducts, setTransactions]);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    if (authed) loadAll();
+  }, [authed, loadAll]);
+
+  function handleError(err: unknown) {
+    if (err instanceof AuthError) {
+      setAuthed(false);
+      return;
+    }
+    setSyncMessage(errorText(err));
+  }
+
+  function handleLock() {
+    logout();
+    setProducts([]);
+    setTransactions([]);
+    setSyncMessage(null);
+    setAuthed(false);
+  }
 
   async function handleAddProduct(newProduct: Omit<Product, 'id'>): Promise<boolean> {
     const created: Product = {
@@ -114,7 +139,7 @@ export function App() {
       await loadAll();
       return true;
     } catch (err) {
-      setSyncMessage(errorText(err));
+      handleError(err);
       return false;
     }
   }
@@ -131,7 +156,7 @@ export function App() {
     try {
       await updateProduct(productId, { stockDelta: delta });
     } catch (err) {
-      setSyncMessage(errorText(err));
+      handleError(err);
       await loadAll();
     }
   }
@@ -141,7 +166,7 @@ export function App() {
       await deleteProduct(productId);
       setProducts((prev) => prev.filter((prod) => prod.id !== productId));
     } catch (err) {
-      setSyncMessage(errorText(err));
+      handleError(err);
     }
   }
 
@@ -170,8 +195,20 @@ export function App() {
 
       return { ok: true, message: 'Transaksi berhasil diproses.' };
     } catch (err) {
+      if (err instanceof AuthError) setAuthed(false);
       return { ok: false, message: errorText(err) };
     }
+  }
+
+  if (!authed) {
+    return (
+      <LoginScreen
+        onSuccess={() => {
+          setLoading(true);
+          setAuthed(true);
+        }}
+      />
+    );
   }
 
   return (
@@ -290,6 +327,16 @@ export function App() {
           />
         )}
       </main>
+
+      <footer className="mx-auto max-w-6xl px-4 pb-8 pt-2 text-center">
+        <button
+          type="button"
+          onClick={handleLock}
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-600"
+        >
+          Kunci aplikasi
+        </button>
+      </footer>
 
       <ReceiptModal
         transaction={lastReceipt}
