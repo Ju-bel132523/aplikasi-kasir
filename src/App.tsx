@@ -1,13 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ReceiptModal } from './components/ReceiptModal';
 import { usePosState } from './hooks/usePosState';
 import { PosPage } from './pages/PosPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { TransactionsPage } from './pages/TransactionsPage';
-import { createProduct, fetchProducts, submitCheckout } from './services/posApi';
+import {
+  createProduct,
+  deleteProduct,
+  fetchProducts,
+  fetchTransactions,
+  submitCheckout,
+  updateProduct,
+} from './services/posApi';
 import { Product } from './types/product';
 
 type ActiveTab = 'kasir' | 'produk' | 'riwayat';
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : 'Terjadi kesalahan tak terduga.';
+}
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('kasir');
@@ -29,49 +40,56 @@ export function App() {
     totalAmount,
     changeAmount,
     transactions,
+    setTransactions,
     lastReceipt,
     setLastReceipt,
     addToCart,
     updateItemQty,
     removeFromCart,
     clearCart,
-    checkout,
+    validateCheckout,
   } = usePosState();
 
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [remoteProducts, remoteTransactions] = await Promise.all([
+        fetchProducts(),
+        fetchTransactions(),
+      ]);
+      setProducts(remoteProducts);
+      setTransactions(remoteTransactions);
+      setSyncMessage(null);
+    } catch (err) {
+      setSyncMessage(errorText(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [setProducts, setTransactions]);
+
   useEffect(() => {
-    let active = true;
+    loadAll();
+  }, [loadAll]);
 
-    fetchProducts()
-      .then((remoteProducts) => {
-        if (active && remoteProducts.length > 0) {
-          setProducts(remoteProducts);
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [setProducts]);
-
-  async function handleAddProduct(newProduct: Omit<Product, 'id'>) {
+  async function handleAddProduct(newProduct: Omit<Product, 'id'>): Promise<boolean> {
     const created: Product = {
       ...newProduct,
       id: `prd-${Date.now()}`,
     };
 
-    setProducts((prev) => [created, ...prev]);
-
     try {
       await createProduct(created);
+      await loadAll();
+      return true;
     } catch (err) {
-      console.error(err);
+      setSyncMessage(errorText(err));
+      return false;
     }
   }
 
-  function handleAdjustStock(productId: string, delta: number) {
+  async function handleAdjustStock(productId: string, delta: number) {
     setProducts((prev) =>
       prev.map((prod) =>
         prod.id === productId
@@ -79,16 +97,32 @@ export function App() {
           : prod
       )
     );
+
+    try {
+      await updateProduct(productId, { stockDelta: delta });
+    } catch (err) {
+      setSyncMessage(errorText(err));
+      await loadAll();
+    }
+  }
+
+  async function handleDeleteProduct(productId: string) {
+    try {
+      await deleteProduct(productId);
+      setProducts((prev) => prev.filter((prod) => prod.id !== productId));
+    } catch (err) {
+      setSyncMessage(errorText(err));
+    }
   }
 
   async function handleCheckoutWithSync(): Promise<{ ok: boolean; message: string }> {
-    const result = checkout();
-    if (!result.ok) {
-      return result;
+    const invalidMessage = validateCheckout();
+    if (invalidMessage) {
+      return { ok: false, message: invalidMessage };
     }
 
     try {
-      await submitCheckout({
+      const transaction = await submitCheckout({
         items: cart,
         subtotal,
         discountType,
@@ -100,15 +134,14 @@ export function App() {
         changeAmount,
       });
 
-      const updatedProducts = await fetchProducts();
-      if (updatedProducts.length > 0) {
-        setProducts(updatedProducts);
-      }
-    } catch (err) {
-      console.error(err);
-    }
+      setLastReceipt(transaction);
+      clearCart();
+      await loadAll();
 
-    return result;
+      return { ok: true, message: 'Transaksi berhasil diproses.' };
+    } catch (err) {
+      return { ok: false, message: errorText(err) };
+    }
   }
 
   return (
@@ -162,6 +195,30 @@ export function App() {
         </div>
       </header>
 
+      {syncMessage && (
+        <div className="border-b border-red-200 bg-red-50">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
+            <p className="text-xs font-medium text-red-800">{syncMessage}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                loadAll();
+              }}
+              className="shrink-0 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-bold text-white"
+            >
+              Muat ulang
+            </button>
+          </div>
+        </div>
+      )}
+
+      {loading && (
+        <p className="px-4 pt-4 text-center text-xs text-slate-500">
+          Memuat data dari server...
+        </p>
+      )}
+
       <main className="mx-auto max-w-6xl px-4 py-5">
         {activeTab === 'kasir' && (
           <PosPage
@@ -192,6 +249,7 @@ export function App() {
             products={products}
             onAddProduct={handleAddProduct}
             onAdjustStock={handleAdjustStock}
+            onDeleteProduct={handleDeleteProduct}
           />
         )}
 
