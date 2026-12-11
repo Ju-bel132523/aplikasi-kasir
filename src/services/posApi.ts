@@ -101,7 +101,7 @@ export async function submitCheckout(payload: unknown): Promise<TransactionRecor
 }
 
 export async function fetchTransactions(): Promise<TransactionRecord[]> {
-  const res = await request('/api/transactions');
+  const res = await request('/api/transactions?limit=500');
   if (!res.ok) throw new Error(await readError(res, 'Gagal memuat riwayat'));
   const data = await res.json();
   return (data.transactions ?? []) as TransactionRecord[];
