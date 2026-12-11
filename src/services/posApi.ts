@@ -1,5 +1,5 @@
 import { TransactionRecord } from '../types/pos';
-import { Product } from '../types/product';
+import { Product, ProductEdit } from '../types/product';
 import { DEFAULT_SETTINGS, StoreSettings } from '../types/settings';
 
 // Ganti URL ini kalau nama Worker backend kamu berbeda.
@@ -139,7 +139,7 @@ export async function createProduct(product: Product): Promise<void> {
 
 export async function updateProduct(
   id: string,
-  changes: { stockDelta?: number; stock?: number }
+  changes: Partial<ProductEdit> & { stockDelta?: number }
 ): Promise<void> {
   const res = await request(
     `/api/products/${encodeURIComponent(id)}`,
