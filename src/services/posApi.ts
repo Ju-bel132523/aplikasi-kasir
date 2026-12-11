@@ -1,41 +1,41 @@
+import { TransactionRecord } from '../types/pos';
 import { Product } from '../types/product';
 
+// Ganti URL ini kalau nama Worker backend kamu berbeda.
 const API_BASE = 'https://kasir-api-v2.widyaradigitalsolusindo.workers.dev';
 
-export async function fetchProducts(): Promise<Product[]> {
-  const res = await fetch(`${API_BASE}/api/products`);
-  if (!res.ok) {
-    throw new Error('Gagal memuat produk dari server');
+async function readError(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = await res.json();
+    if (data && typeof data.error === 'string') return data.error;
+  } catch {
+    // abaikan, pakai pesan default
   }
-  const data = await res.json();
-  const list = Array.isArray(data) ? data : data.products ?? [];
-
-  return list.map((item: Record<string, unknown>) => {
-    return {
-      id: String(item.id ?? ''),
-      name: String(item.name ?? item.nama ?? ''),
-      sku: String(item.sku ?? item.kode ?? ''),
-      category: String(item.category ?? item.kategori ?? 'Umum'),
-      costPrice: pickNumber(item, [
-        'costPrice', 'cost_price', 'hargaBeli', 'harga_beli', 'cost', 'modal',
-      ]),
-      sellPrice: pickNumber(item, [
-        'sellPrice', 'sell_price', 'price', 'harga', 'hargaJual', 'harga_jual', 'selling_price',
-      ]),
-      stock: pickNumber(item, ['stock', 'stok', 'qty', 'quantity']),
-      isActive: parseActive(item.isActive ?? item.is_active ?? item.active),
-    } as Product;
-  });
+  return `${fallback} (kode ${res.status})`;
 }
 
-// Ambil angka dari beberapa kemungkinan nama field (camelCase / snake_case / Indonesia).
-// Mendukung nilai angka maupun string angka seperti "15000".
+async function request(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${API_BASE}${path}`, { cache: 'no-store', ...init });
+  } catch {
+    throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet.');
+  }
+}
+
+function jsonInit(method: string, body: unknown): RequestInit {
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  };
+}
+
+// Ambil angka dari beberapa kemungkinan nama field (camelCase / snake_case).
 function pickNumber(item: Record<string, unknown>, keys: string[]): number {
   for (const key of keys) {
     const raw = item[key];
     if (raw === undefined || raw === null || raw === '') continue;
-    const num =
-      typeof raw === 'number' ? raw : Number(String(raw));
+    const num = typeof raw === 'number' ? raw : Number(String(raw));
     if (Number.isFinite(num)) return num;
   }
   return 0;
@@ -43,35 +43,66 @@ function pickNumber(item: Record<string, unknown>, keys: string[]): number {
 
 function parseActive(value: unknown): boolean {
   if (value === undefined || value === null) return true;
-  if (typeof value === 'string') return value !== '0' && value.toLowerCase() !== 'false';
+  if (typeof value === 'string') {
+    return value !== '0' && value.toLowerCase() !== 'false';
+  }
   return Boolean(value);
 }
 
-export async function createProduct(product: Product): Promise<void> {
-  const payload = {
-    ...product,
-    price: product.sellPrice,
-  };
-
-  const res = await fetch(`${API_BASE}/api/products`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-
-  if (!res.ok) {
-    throw new Error('Gagal menyimpan produk baru ke server');
-  }
+function mapProduct(item: Record<string, unknown>): Product {
+  return {
+    id: String(item.id ?? ''),
+    name: String(item.name ?? item.nama ?? ''),
+    sku: String(item.sku ?? item.kode ?? ''),
+    category: String(item.category ?? item.kategori ?? 'Umum'),
+    costPrice: pickNumber(item, ['costPrice', 'cost_price', 'hargaBeli', 'harga_beli']),
+    sellPrice: pickNumber(item, ['sellPrice', 'sell_price', 'price', 'harga', 'harga_jual']),
+    stock: pickNumber(item, ['stock', 'stok']),
+    isActive: parseActive(item.isActive ?? item.is_active),
+  } as Product;
 }
 
-export async function submitCheckout(payload: unknown): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/checkout`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+export async function fetchProducts(): Promise<Product[]> {
+  const res = await request('/api/products');
+  if (!res.ok) throw new Error(await readError(res, 'Gagal memuat produk'));
+  const data = await res.json();
+  const list = Array.isArray(data) ? data : data.products ?? [];
+  return list.map(mapProduct);
+}
 
-  if (!res.ok) {
-    throw new Error('Gagal mengirim transaksi checkout ke server');
-  }
+export async function createProduct(product: Product): Promise<void> {
+  const res = await request('/api/products', jsonInit('POST', product));
+  if (!res.ok) throw new Error(await readError(res, 'Gagal menyimpan produk'));
+}
+
+export async function updateProduct(
+  id: string,
+  changes: { stockDelta?: number; stock?: number }
+): Promise<void> {
+  const res = await request(
+    `/api/products/${encodeURIComponent(id)}`,
+    jsonInit('PATCH', changes)
+  );
+  if (!res.ok) throw new Error(await readError(res, 'Gagal mengubah produk'));
+}
+
+export async function deleteProduct(id: string): Promise<void> {
+  const res = await request(`/api/products/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error(await readError(res, 'Gagal menghapus produk'));
+}
+
+export async function submitCheckout(payload: unknown): Promise<TransactionRecord> {
+  const res = await request('/api/checkout', jsonInit('POST', payload));
+  if (!res.ok) throw new Error(await readError(res, 'Transaksi gagal disimpan'));
+  const data = await res.json();
+  return data.transaction as TransactionRecord;
+}
+
+export async function fetchTransactions(): Promise<TransactionRecord[]> {
+  const res = await request('/api/transactions');
+  if (!res.ok) throw new Error(await readError(res, 'Gagal memuat riwayat'));
+  const data = await res.json();
+  return (data.transactions ?? []) as TransactionRecord[];
 }
