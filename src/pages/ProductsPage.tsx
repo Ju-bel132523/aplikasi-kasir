@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { Product, ProductCategory } from '../types/product';
+import { Product, ProductCategory, ProductEdit } from '../types/product';
 import { formatRupiah } from '../utils/formatCurrency';
 
 const FORM_CATEGORIES: Exclude<ProductCategory, 'Semua'>[] = [
@@ -13,6 +13,7 @@ interface ProductsPageProps {
   products: Product[];
   onAddProduct: (newProduct: Omit<Product, 'id'>) => Promise<boolean>;
   onAdjustStock: (productId: string, delta: number) => void;
+  onEditProduct: (productId: string, changes: ProductEdit) => Promise<boolean>;
   onDeleteProduct: (productId: string) => void;
 }
 
@@ -20,6 +21,7 @@ export function ProductsPage({
   products,
   onAddProduct,
   onAdjustStock,
+  onEditProduct,
   onDeleteProduct,
 }: ProductsPageProps) {
   const [name, setName] = useState('');
@@ -31,6 +33,50 @@ export function ProductsPage({
   const [stock, setStock] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    sku: '',
+    category: '',
+    costPrice: '',
+    sellPrice: '',
+    stock: '',
+  });
+
+  function startEdit(product: Product) {
+    setConfirmDeleteId(null);
+    setEditingId(product.id);
+    setEditForm({
+      name: product.name,
+      sku: product.sku,
+      category: product.category,
+      costPrice: String(product.costPrice),
+      sellPrice: String(product.sellPrice),
+      stock: String(product.stock),
+    });
+  }
+
+  function updateEditField(field: keyof typeof editForm, value: string) {
+    setEditForm((prev) => ({ ...prev, [field]: value }));
+  }
+
+  async function handleSaveEdit(product: Product) {
+    if (!editForm.name.trim() || editSaving) return;
+
+    setEditSaving(true);
+    const ok = await onEditProduct(product.id, {
+      name: editForm.name.trim(),
+      sku: editForm.sku.trim().toUpperCase() || product.sku,
+      category: editForm.category || product.category,
+      costPrice: Math.max(0, Number(editForm.costPrice) || 0),
+      sellPrice: Math.max(0, Number(editForm.sellPrice) || 0),
+      stock: Math.max(0, Math.floor(Number(editForm.stock) || 0)),
+    });
+    setEditSaving(false);
+
+    if (ok) setEditingId(null);
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -136,6 +182,110 @@ export function ProductsPage({
 
         {products.map((product) => {
           const isLowStock = product.stock <= 5;
+
+          if (editingId === product.id) {
+            const categoryOptions = FORM_CATEGORIES.includes(
+              editForm.category as Exclude<ProductCategory, 'Semua'>
+            )
+              ? [...FORM_CATEGORIES]
+              : [...FORM_CATEGORIES, editForm.category];
+            const fieldClass =
+              'w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-teal-600 focus:outline-none';
+            const labelClass = 'mb-1 block text-[11px] font-semibold text-slate-500';
+
+            return (
+              <div
+                key={product.id}
+                className="space-y-3 rounded-2xl border-2 border-teal-600 bg-white p-3.5"
+              >
+                <p className="text-sm font-bold text-slate-900">Edit produk</p>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className={labelClass}>Nama produk</label>
+                    <input
+                      type="text"
+                      value={editForm.name}
+                      onChange={(e) => updateEditField('name', e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Kode SKU</label>
+                    <input
+                      type="text"
+                      value={editForm.sku}
+                      onChange={(e) => updateEditField('sku', e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Kategori</label>
+                    <select
+                      value={editForm.category}
+                      onChange={(e) => updateEditField('category', e.target.value)}
+                      className={`${fieldClass} bg-white`}
+                    >
+                      {categoryOptions.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Harga modal (Rp)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editForm.costPrice}
+                      onChange={(e) => updateEditField('costPrice', e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Harga jual (Rp)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editForm.sellPrice}
+                      onChange={(e) => updateEditField('sellPrice', e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Stok</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editForm.stock}
+                      onChange={(e) => updateEditField('stock', e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(null)}
+                    className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={editSaving || !editForm.name.trim()}
+                    onClick={() => handleSaveEdit(product)}
+                    className="rounded-lg bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+                  >
+                    {editSaving ? 'Menyimpan...' : 'Simpan'}
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
           return (
             <div
               key={product.id}
@@ -187,6 +337,15 @@ export function ProductsPage({
               </div>
 
               <div className="flex w-full justify-end gap-2">
+                {confirmDeleteId !== product.id && (
+                  <button
+                    type="button"
+                    onClick={() => startEdit(product)}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  >
+                    Edit
+                  </button>
+                )}
                 {confirmDeleteId === product.id ? (
                   <>
                     <button
