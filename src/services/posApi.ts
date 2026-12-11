@@ -1,6 +1,6 @@
 import { Product } from '../types/product';
 
-const API_BASE = 'https://kasir-api.widyaradigitalsolusindo.workers.dev';
+const API_BASE = 'https://kasir-api-v2.widyaradigitalsolusindo.workers.dev';
 
 export async function fetchProducts(): Promise<Product[]> {
   const res = await fetch(`${API_BASE}/api/products`);
