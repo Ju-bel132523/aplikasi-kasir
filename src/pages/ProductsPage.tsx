@@ -11,14 +11,16 @@ const FORM_CATEGORIES: Exclude<ProductCategory, 'Semua'>[] = [
 
 interface ProductsPageProps {
   products: Product[];
-  onAddProduct: (newProduct: Omit<Product, 'id'>) => void;
+  onAddProduct: (newProduct: Omit<Product, 'id'>) => Promise<boolean>;
   onAdjustStock: (productId: string, delta: number) => void;
+  onDeleteProduct: (productId: string) => void;
 }
 
 export function ProductsPage({
   products,
   onAddProduct,
   onAdjustStock,
+  onDeleteProduct,
 }: ProductsPageProps) {
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
@@ -27,12 +29,15 @@ export function ProductsPage({
   const [costPrice, setCostPrice] = useState('');
   const [sellPrice, setSellPrice] = useState('');
   const [stock, setStock] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || saving) return;
 
-    onAddProduct({
+    setSaving(true);
+    const ok = await onAddProduct({
       name: name.trim(),
       sku: sku.trim().toUpperCase() || `PRD-${products.length + 1}`,
       category,
@@ -41,6 +46,9 @@ export function ProductsPage({
       stock: Math.max(0, Math.floor(Number(stock) || 0)),
       isActive: true,
     });
+    setSaving(false);
+
+    if (!ok) return;
 
     setName('');
     setSku('');
@@ -114,9 +122,10 @@ export function ProductsPage({
 
         <button
           type="submit"
-          className="w-full rounded-xl bg-teal-700 py-3 text-sm font-bold text-white hover:bg-teal-800 sm:w-auto sm:px-6"
+          disabled={saving}
+          className="w-full rounded-xl bg-teal-700 py-3 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-60 sm:w-auto sm:px-6"
         >
-          Simpan Produk
+          {saving ? 'Menyimpan...' : 'Simpan Produk'}
         </button>
       </form>
 
@@ -175,6 +184,38 @@ export function ProductsPage({
                 >
                   +
                 </button>
+              </div>
+
+              <div className="flex w-full justify-end gap-2">
+                {confirmDeleteId === product.id ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteProduct(product.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white"
+                    >
+                      Ya, hapus
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                    >
+                      Batal
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(product.id)}
+                    className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700"
+                  >
+                    Hapus
+                  </button>
+                )}
               </div>
             </div>
           );
